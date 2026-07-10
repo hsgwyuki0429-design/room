@@ -1,0 +1,951 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>教室レイアウトデザイナー</title>
+<style>
+  :root{
+    --bg:#f4f6f9; --panel:#ffffff; --border:#dde3ec; --ink:#1f2733;
+    --muted:#6b7787; --accent:#3b82f6; --accent-d:#2563eb; --danger:#ef4444;
+    --room-fill:#fafbfd; --room-stroke:#334155; --grid:#e6ebf2; --grid-strong:#d3dbe6;
+    --sel:#3b82f6; --shadow:0 1px 3px rgba(20,30,50,.08),0 4px 16px rgba(20,30,50,.06);
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue","Hiragino Kaku Gothic ProN","Noto Sans JP",Meiryo,sans-serif;
+    color:var(--ink); background:var(--bg); overflow:hidden;
+    -webkit-font-smoothing:antialiased;
+  }
+  .app{display:grid; grid-template-rows:auto 1fr; height:100vh}
+
+  /* ---- Top bar ---- */
+  header{
+    display:flex; align-items:center; gap:14px; padding:10px 16px;
+    background:var(--panel); border-bottom:1px solid var(--border); flex-wrap:wrap;
+    box-shadow:0 1px 2px rgba(20,30,50,.04);
+  }
+  header h1{font-size:16px; margin:0; font-weight:700; letter-spacing:.2px; display:flex; align-items:center; gap:8px}
+  header h1 .logo{width:22px;height:22px;border-radius:6px;background:linear-gradient(135deg,#3b82f6,#6366f1);display:inline-block}
+  .dim-group{display:flex; align-items:center; gap:6px; font-size:13px; color:var(--muted)}
+  .dim-group input{
+    width:70px; padding:5px 8px; border:1px solid var(--border); border-radius:7px;
+    font-size:13px; text-align:right;
+  }
+  .spacer{flex:1}
+  .btn{
+    border:1px solid var(--border); background:#fff; color:var(--ink); font-size:13px;
+    padding:7px 12px; border-radius:8px; cursor:pointer; font-weight:600; white-space:nowrap;
+    transition:.12s; display:inline-flex; align-items:center; gap:6px;
+  }
+  .btn:hover{background:#f2f5fa; border-color:#c9d3e0}
+  .btn.primary{background:var(--accent); color:#fff; border-color:var(--accent-d)}
+  .btn.primary:hover{background:var(--accent-d)}
+  .btn.ghost{border-color:transparent; background:transparent}
+  .btn.ghost:hover{background:#eef2f8}
+
+  /* ---- Body layout ---- */
+  .body{display:grid; grid-template-columns:64px 1fr 280px; min-height:0}
+  @media(max-width:900px){ .body{grid-template-columns:56px 1fr} .inspector{display:none} }
+
+  /* ---- Tool rail ---- */
+  .rail{
+    background:var(--panel); border-right:1px solid var(--border);
+    display:flex; flex-direction:column; align-items:center; gap:4px; padding:10px 6px; overflow-y:auto;
+  }
+  .tool{
+    width:48px; height:48px; border-radius:11px; border:1px solid transparent; background:transparent;
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px;
+    cursor:pointer; color:var(--muted); font-size:9px; font-weight:600; transition:.12s; position:relative;
+  }
+  .tool svg{width:22px;height:22px}
+  .tool:hover{background:#eef2f8; color:var(--ink)}
+  .tool.active{background:#e7f0ff; color:var(--accent-d); border-color:#bcd6ff}
+  .rail .sep{width:32px;height:1px;background:var(--border);margin:6px 0}
+
+  /* ---- Canvas ---- */
+  .stage{position:relative; overflow:hidden; background:
+      radial-gradient(circle at 30% 20%, #fbfcfe, #eef1f6);}
+  svg.canvas{width:100%; height:100%; display:block; cursor:default; touch-action:none}
+  .hud{
+    position:absolute; left:12px; bottom:12px; display:flex; gap:8px; align-items:center;
+    background:rgba(255,255,255,.9); backdrop-filter:blur(6px); border:1px solid var(--border);
+    border-radius:10px; padding:5px 8px; font-size:12px; color:var(--muted); box-shadow:var(--shadow);
+  }
+  .hud button{border:none;background:transparent;cursor:pointer;font-size:15px;color:var(--ink);width:24px;height:24px;border-radius:6px}
+  .hud button:hover{background:#eef2f8}
+  .tip{
+    position:absolute; left:50%; top:12px; transform:translateX(-50%);
+    background:rgba(31,39,51,.92); color:#fff; font-size:12px; padding:6px 12px; border-radius:20px;
+    pointer-events:none; opacity:0; transition:.2s; white-space:nowrap; max-width:90%;
+  }
+  .tip.show{opacity:1}
+
+  /* ---- Inspector ---- */
+  .inspector{
+    background:var(--panel); border-left:1px solid var(--border); overflow-y:auto; padding:14px;
+  }
+  .insp-title{font-size:12px; text-transform:uppercase; letter-spacing:.6px; color:var(--muted); font-weight:700; margin:2px 0 10px}
+  .card{border:1px solid var(--border); border-radius:12px; padding:12px; margin-bottom:12px; background:#fff}
+  .field{display:flex; align-items:center; justify-content:space-between; gap:8px; margin:8px 0}
+  .field label{font-size:12px; color:var(--muted); font-weight:600}
+  .field input[type=number], .field input[type=text]{
+    width:96px; padding:6px 8px; border:1px solid var(--border); border-radius:7px; font-size:13px; text-align:right;
+  }
+  .field input[type=text]{text-align:left}
+  .field.full{flex-direction:column; align-items:stretch}
+  .field.full input{width:100%; text-align:left}
+  .swatches{display:flex; gap:6px; flex-wrap:wrap}
+  .sw{width:24px;height:24px;border-radius:6px;cursor:pointer;border:2px solid #fff;box-shadow:0 0 0 1px var(--border)}
+  .sw.active{box-shadow:0 0 0 2px var(--accent)}
+  .empty-note{color:var(--muted); font-size:13px; line-height:1.6; text-align:center; padding:24px 8px}
+  .empty-note .big{font-size:30px; display:block; margin-bottom:6px; opacity:.6}
+  .row-btns{display:flex; gap:8px; margin-top:6px}
+  .row-btns .btn{flex:1; justify-content:center}
+  .meta{font-size:11px;color:var(--muted);margin-top:8px;line-height:1.5}
+  .legend{font-size:11px;color:var(--muted);line-height:1.7;margin-top:4px}
+  kbd{background:#eef2f8;border:1px solid var(--border);border-bottom-width:2px;border-radius:5px;padding:1px 5px;font-size:11px;font-family:inherit}
+
+  /* SVG element styles */
+  .obj-label{font-size:11px; fill:#334155; font-weight:600; pointer-events:none; user-select:none}
+  .dim-label{font-size:11px; fill:var(--accent-d); font-weight:700; pointer-events:none; user-select:none; paint-order:stroke; stroke:#fff; stroke-width:3px}
+  .handle{fill:#fff; stroke:var(--accent); stroke-width:1.5; cursor:pointer}
+  .vhandle{fill:var(--accent); stroke:#fff; stroke-width:1.5; cursor:move}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1><span class="logo"></span>教室レイアウトデザイナー</h1>
+    <div class="dim-group" title="部屋の外形サイズ（cm）">
+      <span>部屋</span>
+      <input id="roomW" type="number" min="100" step="10" value="800"> ×
+      <input id="roomH" type="number" min="100" step="10" value="600">
+      <span>cm</span>
+      <button class="btn ghost" id="applyRoom" title="この矩形サイズで部屋をリセット">↺ 適用</button>
+    </div>
+    <div class="dim-group" title="グリッド間隔（cm）">
+      <span>格子</span>
+      <input id="gridSize" type="number" min="5" step="5" value="25"><span>cm</span>
+      <label style="display:flex;align-items:center;gap:4px;cursor:pointer"><input type="checkbox" id="snap" checked>スナップ</label>
+    </div>
+    <div class="spacer"></div>
+    <button class="btn" id="saveBtn" title="ブラウザに保存">💾 保存</button>
+    <button class="btn" id="exportBtn" title="JSONで書き出し">⭳ 書出</button>
+    <button class="btn" id="importBtn" title="JSONを読み込み">⭱ 読込</button>
+    <button class="btn" id="pngBtn" title="PNG画像で書き出し">🖼 PNG</button>
+    <input type="file" id="fileInput" accept="application/json" hidden>
+  </header>
+
+  <div class="body">
+    <!-- Tool rail -->
+    <nav class="rail" id="rail"></nav>
+
+    <!-- Canvas -->
+    <div class="stage" id="stage">
+      <svg class="canvas" id="canvas"></svg>
+      <div class="tip" id="tip"></div>
+      <div class="hud">
+        <button id="zoomOut" title="縮小">－</button>
+        <span id="zoomLabel">100%</span>
+        <button id="zoomIn" title="拡大">＋</button>
+        <button id="zoomFit" title="全体表示" style="width:auto;padding:0 6px;font-size:12px">⤢ 全体</button>
+      </div>
+    </div>
+
+    <!-- Inspector -->
+    <aside class="inspector" id="inspector"></aside>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ============================================================
+   教室レイアウトデザイナー  (単一ファイル / 依存なし)
+   座標系: モデル座標 = cm。SVGへズーム/パンで変換。
+   ============================================================ */
+
+const SVGNS = "http://www.w3.org/2000/svg";
+const $ = s => document.querySelector(s);
+
+/* ---------------- 状態 ---------------- */
+const state = {
+  room: { poly: rect(0,0,800,600) },   // 部屋外形ポリゴン（歪な形も可）
+  objects: [],   // 家具など {id,type,x,y,w,h,rot,label,color,shape}
+  walls: [],     // 内壁 {id,x1,y1,x2,y2,thick}
+  doors: [],     // ドア {id,x,y,len,rot,swing}
+  gridCm: 25,
+  snap: true,
+  view: { scale: 0.8, tx: 60, ty: 60 },
+  selection: null,   // {kind:'object'|'wall'|'door'|'vertex', id, idx?}
+  tool: "select",
+};
+let uid = 1; const nextId = () => "e"+(uid++);
+
+function rect(x,y,w,h){ return [[x,y],[x+w,y],[x+w,y+h],[x,y+h]]; }
+
+/* ---------------- 家具プリセット ---------------- */
+const PRESETS = {
+  desk:      {label:"机",       w:65,  h:45,  color:"#dbe9ff", shape:"rect"},
+  chair:     {label:"椅子",     w:40,  h:40,  color:"#e6e2f7", shape:"rect"},
+  teacher:   {label:"教卓",     w:120, h:60,  color:"#ffe8cc", shape:"rect"},
+  board:     {label:"黒板",     w:360, h:15,  color:"#2f4f43", shape:"rect"},
+  cabinet:   {label:"棚",       w:90,  h:45,  color:"#e9edf2", shape:"rect"},
+  podium:    {label:"演台",     w:70,  h:70,  color:"#ffe0e0", shape:"rect"},
+  roundtable:{label:"円卓",     w:100, h:100, color:"#dff5e6", shape:"circle"},
+  rect:      {label:"図形",     w:100, h:100, color:"#eef1f6", shape:"rect"},
+  circle:    {label:"円",       w:100, h:100, color:"#eef1f6", shape:"circle"},
+};
+
+/* ---------------- ツール定義 ---------------- */
+const TOOLS = [
+  {id:"select", name:"選択", icon:cursorIcon(), hint:"クリックで選択・ドラッグで移動。ハンドルでサイズ変更・回転。"},
+  {id:"vertex", name:"頂点", icon:vertexIcon(), hint:"部屋の頂点を動かして歪な形に。辺をクリックで頂点を追加、頂点ダブルクリックで削除。"},
+  {sep:true},
+  {id:"desk",   name:"机",   icon:emoji("🪑",false), preset:"desk",   hint:"クリックで机を配置。"},
+  {id:"chair",  name:"椅子", icon:emoji("💺"),        preset:"chair",  hint:"クリックで椅子を配置。"},
+  {id:"teacher",name:"教卓", icon:emoji("🧑‍🏫"),      preset:"teacher",hint:"クリックで教卓を配置。"},
+  {id:"board",  name:"黒板", icon:emoji("📗"),        preset:"board",  hint:"クリックで黒板を配置。"},
+  {id:"cabinet",name:"棚",   icon:emoji("🗄️"),        preset:"cabinet",hint:"クリックで棚を配置。"},
+  {sep:true},
+  {id:"rect",   name:"矩形", icon:shapeIcon("rect"),  preset:"rect",   hint:"クリックで矩形を配置。サイズ・形は右で調整。"},
+  {id:"circle", name:"円",   icon:shapeIcon("circle"),preset:"circle", hint:"クリックで円を配置。"},
+  {sep:true},
+  {id:"wall",   name:"壁",   icon:wallIcon(), hint:"2点クリックで内壁を引く。長さは右パネルで数値指定も可。"},
+  {id:"door",   name:"ドア", icon:doorIcon(), hint:"部屋の辺の近くをクリックでドアを設置。開き方向・幅を調整可。"},
+  {sep:true},
+  {id:"erase",  name:"削除", icon:eraseIcon(), hint:"クリックした要素を削除。"},
+];
+
+/* ---------------- 初期化 ---------------- */
+const canvas = $("#canvas");
+const stage  = $("#stage");
+let W=0,H=0;
+function resize(){ const r=stage.getBoundingClientRect(); W=r.width; H=r.height; canvas.setAttribute("viewBox",`0 0 ${W} ${H}`); render(); }
+window.addEventListener("resize", resize);
+
+buildRail();
+bindHeader();
+bindCanvas();
+loadAutosave();
+resize();
+zoomFit();
+
+/* ============================================================
+   座標変換
+   ============================================================ */
+function toScreen(x,y){ const v=state.view; return [x*v.scale+v.tx, y*v.scale+v.ty]; }
+function toModel(px,py){ const v=state.view; return [(px-v.tx)/v.scale, (py-v.ty)/v.scale]; }
+function snap(v){ if(!state.snap) return v; const g=state.gridCm; return Math.round(v/g)*g; }
+function snapPt(p){ return [snap(p[0]), snap(p[1])]; }
+function evtModel(e){
+  const r=canvas.getBoundingClientRect();
+  return toModel(e.clientX-r.left, e.clientY-r.top);
+}
+
+/* ============================================================
+   レンダリング
+   ============================================================ */
+function render(){
+  while(canvas.firstChild) canvas.removeChild(canvas.firstChild);
+  drawGrid();
+  drawRoom();
+  state.walls.forEach(drawWall);
+  state.objects.forEach(drawObject);
+  state.doors.forEach(drawDoor);
+  drawSelection();
+  renderInspector();
+  updateZoomLabel();
+}
+
+function el(name, attrs){ const n=document.createElementNS(SVGNS,name); for(const k in attrs) n.setAttribute(k,attrs[k]); return n; }
+function add(n){ canvas.appendChild(n); return n; }
+
+function drawGrid(){
+  const g=state.gridCm; const [x0,y0]=toModel(0,0); const [x1,y1]=toModel(W,H);
+  const stepPx = g*state.view.scale;
+  if(stepPx < 6) return; // 細かすぎるときは省略
+  const startX = Math.floor(x0/g)*g, startY=Math.floor(y0/g)*g;
+  const grp = el("g",{});
+  for(let x=startX; x<=x1; x+=g){
+    const [sx]=toScreen(x,0);
+    const strong = Math.round(x/g)%4===0;
+    grp.appendChild(el("line",{x1:sx,y1:0,x2:sx,y2:H,stroke:strong?"var(--grid-strong)":"var(--grid)",["stroke-width"]:1}));
+  }
+  for(let y=startY; y<=y1; y+=g){
+    const [,sy]=toScreen(0,y);
+    const strong = Math.round(y/g)%4===0;
+    grp.appendChild(el("line",{x1:0,y1:sy,x2:W,y2:sy,stroke:strong?"var(--grid-strong)":"var(--grid)",["stroke-width"]:1}));
+  }
+  add(grp);
+}
+
+function polyPointsScreen(poly){ return poly.map(p=>toScreen(p[0],p[1]).join(",")).join(" "); }
+
+function drawRoom(){
+  const poly=state.room.poly;
+  add(el("polygon",{points:polyPointsScreen(poly), fill:"var(--room-fill)", stroke:"var(--room-stroke)", ["stroke-width"]:3, ["stroke-linejoin"]:"round"}));
+  // 各辺の長さラベル
+  for(let i=0;i<poly.length;i++){
+    const a=poly[i], b=poly[(i+1)%poly.length];
+    const len=Math.hypot(b[0]-a[0],b[1]-a[1]);
+    if(len<1) continue;
+    const mid=[(a[0]+b[0])/2,(a[1]+b[1])/2];
+    const [sx,sy]=toScreen(mid[0],mid[1]);
+    // 外向き法線に少しオフセット
+    const nx=-(b[1]-a[1])/len, ny=(b[0]-a[0])/len;
+    const off=14;
+    const t=el("text",{x:sx+nx*off, y:sy+ny*off+4, ["text-anchor"]:"middle", class:"dim-label"});
+    t.textContent = fmtCm(len);
+    add(t);
+  }
+  // 頂点編集モードならハンドル表示
+  if(state.tool==="vertex"){
+    poly.forEach((p,i)=>{
+      const [sx,sy]=toScreen(p[0],p[1]);
+      const h=el("circle",{cx:sx,cy:sy,r:7,class:"vhandle"});
+      h.dataset.vertex=i;
+      add(h);
+    });
+  }
+}
+
+function drawWall(w){
+  const [x1,y1]=toScreen(w.x1,w.y1); const [x2,y2]=toScreen(w.x2,w.y2);
+  const thickPx=Math.max(3,(w.thick||10)*state.view.scale);
+  const g=el("g",{}); g.dataset.wall=w.id; g.style.cursor="pointer";
+  g.appendChild(el("line",{x1,y1,x2,y2,stroke:"#475569",["stroke-width"]:thickPx,["stroke-linecap"]:"round"}));
+  add(g);
+  const len=Math.hypot(w.x2-w.x1,w.y2-w.y1);
+  const mid=toScreen((w.x1+w.x2)/2,(w.y1+w.y2)/2);
+  const t=el("text",{x:mid[0],y:mid[1]-6,["text-anchor"]:"middle",class:"dim-label"});
+  t.textContent=fmtCm(len); add(t);
+}
+
+function drawObject(o){
+  const g=el("g",{}); g.dataset.object=o.id; g.style.cursor="move";
+  const [cx,cy]=toScreen(o.x,o.y);
+  const wpx=o.w*state.view.scale, hpx=o.h*state.view.scale;
+  g.setAttribute("transform",`rotate(${o.rot||0} ${cx} ${cy})`);
+  if(o.shape==="circle"){
+    g.appendChild(el("ellipse",{cx,cy,rx:wpx/2,ry:hpx/2,fill:o.color,stroke:"#7d8ba1",["stroke-width"]:1.5}));
+  }else{
+    g.appendChild(el("rect",{x:cx-wpx/2,y:cy-hpx/2,width:wpx,height:hpx,rx:4,fill:o.color,stroke:"#7d8ba1",["stroke-width"]:1.5}));
+  }
+  if(o.label && hpx>16 && wpx>24){
+    const t=el("text",{x:cx,y:cy+4,["text-anchor"]:"middle",class:"obj-label"});
+    t.textContent=o.label; g.appendChild(t);
+  }
+  add(g);
+}
+
+function drawDoor(d){
+  // ドアは長さ len の開口 + 開き円弧。x,y は開口中心。rot は開口の向き（度）。
+  const g=el("g",{}); g.dataset.door=d.id; g.style.cursor="move";
+  const [cx,cy]=toScreen(d.x,d.y);
+  const lenPx=d.len*state.view.scale;
+  const rot=(d.rot||0)*Math.PI/180;
+  const dx=Math.cos(rot), dy=Math.sin(rot);
+  const ax=cx-dx*lenPx/2, ay=cy-dy*lenPx/2;
+  const bx=cx+dx*lenPx/2, by=cy+dy*lenPx/2;
+  // 開口部（部屋色で塗って壁を消すギャップ表現）
+  g.appendChild(el("line",{x1:ax,y1:ay,x2:bx,y2:by,stroke:"var(--room-fill)",["stroke-width"]:6}));
+  // ドア板（片開き）
+  const sw=d.swing||1; // 1 or -1
+  const px=-dy*sw, py=dx*sw; // 法線方向
+  const hingeX=ax, hingeY=ay;
+  const leafX=hingeX+px*lenPx, leafY=hingeY+py*lenPx;
+  g.appendChild(el("line",{x1:hingeX,y1:hingeY,x2:leafX,y2:leafY,stroke:"#8a5a2b",["stroke-width"]:2.5}));
+  // 開き円弧
+  const a0=Math.atan2(by-hingeY,bx-hingeX);
+  const a1=Math.atan2(leafY-hingeY,leafX-hingeX);
+  const arc=el("path",{d:arcPath(hingeX,hingeY,lenPx,a0,a1,sw>0),fill:"none",stroke:"#c9a06a",["stroke-width"]:1.2,["stroke-dasharray"]:"3 3"});
+  g.appendChild(arc);
+  add(g);
+}
+function arcPath(cx,cy,r,a0,a1,ccw){
+  const x0=cx+r*Math.cos(a0), y0=cy+r*Math.sin(a0);
+  const x1=cx+r*Math.cos(a1), y1=cy+r*Math.sin(a1);
+  return `M ${x0} ${y0} A ${r} ${r} 0 0 ${ccw?0:1} ${x1} ${y1}`;
+}
+
+function drawSelection(){
+  const s=state.selection; if(!s) return;
+  if(s.kind==="object"){
+    const o=getObj(s.id); if(!o) return;
+    const [cx,cy]=toScreen(o.x,o.y);
+    const wpx=o.w*state.view.scale, hpx=o.h*state.view.scale;
+    const g=el("g",{}); g.setAttribute("transform",`rotate(${o.rot||0} ${cx} ${cy})`);
+    g.appendChild(el("rect",{x:cx-wpx/2-4,y:cy-hpx/2-4,width:wpx+8,height:hpx+8,fill:"none",stroke:"var(--sel)",["stroke-width"]:1.5,["stroke-dasharray"]:"5 4",rx:5}));
+    // リサイズハンドル（四隅）
+    const corners=[[-1,-1],[1,-1],[1,1],[-1,1]];
+    corners.forEach((c,i)=>{
+      const h=el("rect",{x:cx+c[0]*wpx/2-5,y:cy+c[1]*hpx/2-5,width:10,height:10,rx:2,class:"handle"});
+      h.dataset.resize=i; add2(g,h);
+    });
+    // 回転ハンドル
+    const rh=el("circle",{cx:cx,cy:cy-hpx/2-24,r:6,class:"handle"});
+    rh.dataset.rotate="1"; rh.style.cursor="grab";
+    g.appendChild(el("line",{x1:cx,y1:cy-hpx/2-4,x2:cx,y2:cy-hpx/2-18,stroke:"var(--sel)",["stroke-width"]:1.5}));
+    add2(g,rh);
+    add(g);
+  }else if(s.kind==="wall"){
+    const w=getWall(s.id); if(!w) return;
+    [["1"],["2"]].forEach((_,i)=>{
+      const x=i===0?w.x1:w.x2, y=i===0?w.y1:w.y2;
+      const [sx,sy]=toScreen(x,y);
+      const h=el("circle",{cx:sx,cy:sy,r:7,class:"handle"}); h.dataset.wallend=i; add(h);
+    });
+  }else if(s.kind==="door"){
+    const d=getDoor(s.id); if(!d) return;
+    const [cx,cy]=toScreen(d.x,d.y);
+    add(el("circle",{cx,cy,r:Math.max(10,d.len*state.view.scale/2+6),fill:"none",stroke:"var(--sel)",["stroke-width"]:1.5,["stroke-dasharray"]:"5 4"}));
+  }
+}
+function add2(g,n){ g.appendChild(n); }
+
+/* ============================================================
+   ヘルパ getters
+   ============================================================ */
+const getObj  = id=>state.objects.find(o=>o.id===id);
+const getWall = id=>state.walls.find(w=>w.id===id);
+const getDoor = id=>state.doors.find(d=>d.id===id);
+function fmtCm(cm){ return cm>=100 ? (cm/100).toFixed(cm%100===0?0:2)+"m" : Math.round(cm)+"cm"; }
+
+/* ============================================================
+   ツールレール
+   ============================================================ */
+function buildRail(){
+  const rail=$("#rail");
+  TOOLS.forEach(t=>{
+    if(t.sep){ const s=document.createElement("div"); s.className="sep"; rail.appendChild(s); return; }
+    const b=document.createElement("button");
+    b.className="tool"+(t.id===state.tool?" active":"");
+    b.dataset.tool=t.id; b.title=t.hint;
+    b.innerHTML=`${t.icon}<span>${t.name}</span>`;
+    b.onclick=()=>setTool(t.id);
+    rail.appendChild(b);
+  });
+}
+function setTool(id){
+  state.tool=id;
+  document.querySelectorAll(".tool").forEach(b=>b.classList.toggle("active",b.dataset.tool===id));
+  const t=TOOLS.find(x=>x.id===id);
+  showTip(t?.hint||"");
+  wallDraft=null;
+  if(id!=="select"&&id!=="vertex") { /* keep selection for context */ }
+  render();
+}
+function showTip(msg){
+  const tip=$("#tip"); tip.textContent=msg; tip.classList.add("show");
+  clearTimeout(showTip._t); showTip._t=setTimeout(()=>tip.classList.remove("show"),2600);
+}
+
+/* ============================================================
+   キャンバス操作
+   ============================================================ */
+let drag=null;        // 進行中のドラッグ
+let wallDraft=null;   // 壁描画の1点目
+
+function bindCanvas(){
+  canvas.addEventListener("pointerdown", onDown);
+  canvas.addEventListener("pointermove", onMove);
+  window.addEventListener("pointerup", onUp);
+  canvas.addEventListener("wheel", onWheel, {passive:false});
+  canvas.addEventListener("dblclick", onDblClick);
+  window.addEventListener("keydown", onKey);
+}
+
+function hitTest(e){
+  // どのSVG要素の上か
+  let node=e.target;
+  while(node && node!==canvas){
+    if(node.dataset){
+      if(node.dataset.object) return {kind:"object", id:node.dataset.object};
+      if(node.dataset.wall)   return {kind:"wall", id:node.dataset.wall};
+      if(node.dataset.door)   return {kind:"door", id:node.dataset.door};
+      if(node.dataset.vertex!==undefined) return {kind:"vertex", idx:+node.dataset.vertex};
+      if(node.dataset.resize!==undefined) return {kind:"resize", idx:+node.dataset.resize};
+      if(node.dataset.rotate) return {kind:"rotate"};
+      if(node.dataset.wallend!==undefined) return {kind:"wallend", idx:+node.dataset.wallend};
+    }
+    node=node.parentNode;
+  }
+  return null;
+}
+
+function onDown(e){
+  if(e.button===1 || (e.button===0 && e.altKey)){ // 中ボタン/Altでパン
+    drag={mode:"pan", sx:e.clientX, sy:e.clientY, tx0:state.view.tx, ty0:state.view.ty};
+    canvas.setPointerCapture(e.pointerId); return;
+  }
+  const m=evtModel(e);
+  const hit=hitTest(e);
+  const tool=state.tool;
+
+  // --- 各ツール ---
+  if(tool==="select"){
+    if(hit?.kind==="resize"){ startResize(hit.idx); return; }
+    if(hit?.kind==="rotate"){ startRotate(); return; }
+    if(hit?.kind==="object"){ select({kind:"object",id:hit.id}); startMoveObj(getObj(hit.id),m); return; }
+    if(hit?.kind==="wallend"){ startWallEnd(hit.idx,m); return; }
+    if(hit?.kind==="wall"){ select({kind:"wall",id:hit.id}); startMoveWall(getWall(hit.id),m); return; }
+    if(hit?.kind==="door"){ select({kind:"door",id:hit.id}); startMoveDoor(getDoor(hit.id),m); return; }
+    // 何もなければパン + 選択解除
+    select(null);
+    drag={mode:"pan", sx:e.clientX, sy:e.clientY, tx0:state.view.tx, ty0:state.view.ty};
+    return;
+  }
+  if(tool==="vertex"){
+    if(hit?.kind==="vertex"){ select(null); drag={mode:"vertex", idx:hit.idx}; return; }
+    // 辺クリックで頂点追加
+    addVertexNear(m); return;
+  }
+  if(tool==="erase"){
+    if(hit?.kind==="object") removeObj(hit.id);
+    else if(hit?.kind==="wall") state.walls=state.walls.filter(w=>w.id!==hit.id);
+    else if(hit?.kind==="door") state.doors=state.doors.filter(d=>d.id!==hit.id);
+    autosave(); render(); return;
+  }
+  if(tool==="wall"){
+    const p=snapPt(m);
+    if(!wallDraft){ wallDraft=p; showTip("2点目をクリックで壁を確定"); }
+    else{
+      const w={id:nextId(),x1:wallDraft[0],y1:wallDraft[1],x2:p[0],y2:p[1],thick:10};
+      if(Math.hypot(w.x2-w.x1,w.y2-w.y1)>3){ state.walls.push(w); select({kind:"wall",id:w.id}); }
+      wallDraft=null; autosave();
+    }
+    render(); return;
+  }
+  if(tool==="door"){
+    const d=makeDoorNear(m);
+    state.doors.push(d); select({kind:"door",id:d.id});
+    setTool("select"); autosave(); render(); return;
+  }
+  if(PRESETS[tool]){
+    const pr=PRESETS[tool]; const p=snapPt(m);
+    const o={id:nextId(),type:tool,x:p[0],y:p[1],w:pr.w,h:pr.h,rot:0,label:pr.label,color:pr.color,shape:pr.shape};
+    state.objects.push(o); select({kind:"object",id:o.id});
+    setTool("select"); autosave(); render(); return;
+  }
+}
+
+function onMove(e){
+  // 壁描画中のプレビュー
+  if(state.tool==="wall" && wallDraft && !drag){ previewWall(evtModel(e)); }
+  if(!drag) return;
+  const m=evtModel(e);
+  if(drag.mode==="pan"){
+    state.view.tx=drag.tx0+(e.clientX-drag.sx);
+    state.view.ty=drag.ty0+(e.clientY-drag.sy);
+    render(); return;
+  }
+  if(drag.mode==="moveObj"){
+    const o=getObj(drag.id); if(!o) return;
+    o.x=snap(drag.ox+(m[0]-drag.mx)); o.y=snap(drag.oy+(m[1]-drag.my)); render(); return;
+  }
+  if(drag.mode==="resize"){ doResize(m); return; }
+  if(drag.mode==="rotate"){ doRotate(m); return; }
+  if(drag.mode==="vertex"){
+    state.room.poly[drag.idx]=snapPt(m); render(); return;
+  }
+  if(drag.mode==="wallend"){
+    const w=getWall(drag.id); if(!w) return; const p=snapPt(m);
+    if(drag.idx===0){ w.x1=p[0]; w.y1=p[1]; } else { w.x2=p[0]; w.y2=p[1]; } render(); return;
+  }
+  if(drag.mode==="moveWall"){
+    const w=getWall(drag.id); if(!w) return;
+    const ddx=snap(m[0]-drag.mx), ddy=snap(m[1]-drag.my);
+    w.x1=drag.x1+ddx; w.y1=drag.y1+ddy; w.x2=drag.x2+ddx; w.y2=drag.y2+ddy; render(); return;
+  }
+  if(drag.mode==="moveDoor"){
+    const d=getDoor(drag.id); if(!d) return;
+    const np=snapDoorToRoom([snap(drag.ox+(m[0]-drag.mx)),snap(drag.oy+(m[1]-drag.my))]);
+    d.x=np.x; d.y=np.y; d.rot=np.rot; render(); return;
+  }
+}
+
+function onUp(e){
+  if(drag && (drag.mode!=="pan")) autosave();
+  drag=null;
+}
+
+/* --- ドラッグ開始ヘルパ --- */
+function startMoveObj(o,m){ drag={mode:"moveObj",id:o.id,mx:m[0],my:m[1],ox:o.x,oy:o.y}; }
+function startMoveWall(w,m){ drag={mode:"moveWall",id:w.id,mx:m[0],my:m[1],x1:w.x1,y1:w.y1,x2:w.x2,y2:w.y2}; }
+function startMoveDoor(d,m){ drag={mode:"moveDoor",id:d.id,mx:m[0],my:m[1],ox:d.x,oy:d.y}; }
+function startWallEnd(idx,m){ const w=getWall(state.selection.id); drag={mode:"wallend",id:w.id,idx}; }
+function startResize(idx){ const o=getObj(state.selection.id); drag={mode:"resize",id:o.id,corner:idx,w0:o.w,h0:o.h,x0:o.x,y0:o.y}; }
+function startRotate(){ const o=getObj(state.selection.id); drag={mode:"rotate",id:o.id}; }
+
+function doResize(m){
+  const o=getObj(drag.id); if(!o) return;
+  // オブジェクト回転を考慮して、ローカル座標でリサイズ
+  const rot=(o.rot||0)*Math.PI/180;
+  const dx=m[0]-o.x, dy=m[1]-o.y;
+  const lx=dx*Math.cos(-rot)-dy*Math.sin(-rot);
+  const ly=dx*Math.sin(-rot)+dy*Math.cos(-rot);
+  let nw=Math.abs(lx)*2, nh=Math.abs(ly)*2;
+  nw=Math.max(10,snap(nw)); nh=Math.max(10,snap(nh));
+  o.w=nw; o.h=nh; render();
+}
+function doRotate(m){
+  const o=getObj(drag.id); if(!o) return;
+  let ang=Math.atan2(m[1]-o.y,m[0]-o.x)*180/Math.PI+90;
+  if(state.snap) ang=Math.round(ang/15)*15;
+  o.rot=((ang%360)+360)%360; render();
+}
+
+/* --- 頂点追加/削除 --- */
+function addVertexNear(m){
+  const poly=state.room.poly; let best=-1,bd=1e9,bp=null;
+  for(let i=0;i<poly.length;i++){
+    const a=poly[i], b=poly[(i+1)%poly.length];
+    const p=closestOnSeg(m,a,b); const d=Math.hypot(p[0]-m[0],p[1]-m[1]);
+    if(d<bd){ bd=d; best=i; bp=p; }
+  }
+  if(best>=0 && bd < 40/state.view.scale){
+    poly.splice(best+1,0,snapPt(bp)); autosave(); render(); showTip("頂点を追加しました");
+  }
+}
+function onDblClick(e){
+  if(state.tool==="vertex"){
+    const hit=hitTest(e);
+    if(hit?.kind==="vertex" && state.room.poly.length>3){
+      state.room.poly.splice(hit.idx,1); autosave(); render(); showTip("頂点を削除しました");
+    }
+  }
+}
+function closestOnSeg(p,a,b){
+  const ax=a[0],ay=a[1],bx=b[0],by=b[1];
+  const dx=bx-ax,dy=by-ay; const L=dx*dx+dy*dy||1;
+  let t=((p[0]-ax)*dx+(p[1]-ay)*dy)/L; t=Math.max(0,Math.min(1,t));
+  return [ax+dx*t,ay+dy*t];
+}
+
+/* --- ドア: 部屋の一番近い辺へスナップ --- */
+function makeDoorNear(m){
+  const s=snapDoorToRoom(m);
+  return {id:nextId(),x:s.x,y:s.y,len:90,rot:s.rot,swing:1};
+}
+function snapDoorToRoom(m){
+  const poly=state.room.poly; let bd=1e9,bp=m,brot=0;
+  for(let i=0;i<poly.length;i++){
+    const a=poly[i], b=poly[(i+1)%poly.length];
+    const p=closestOnSeg(m,a,b); const d=Math.hypot(p[0]-m[0],p[1]-m[1]);
+    if(d<bd){ bd=d; bp=p; brot=Math.atan2(b[1]-a[1],b[0]-a[0])*180/Math.PI; }
+  }
+  return {x:snap(bp[0]),y:snap(bp[1]),rot:brot};
+}
+
+/* --- 壁プレビュー --- */
+function previewWall(m){
+  render();
+  const p=snapPt(m);
+  const [x1,y1]=toScreen(wallDraft[0],wallDraft[1]); const [x2,y2]=toScreen(p[0],p[1]);
+  add(el("line",{x1,y1,x2,y2,stroke:"#94a3b8",["stroke-width"]:Math.max(3,10*state.view.scale),["stroke-dasharray"]:"6 5",["stroke-linecap"]:"round"}));
+  const len=Math.hypot(p[0]-wallDraft[0],p[1]-wallDraft[1]);
+  const t=el("text",{x:(x1+x2)/2,y:(y1+y2)/2-6,["text-anchor"]:"middle",class:"dim-label"}); t.textContent=fmtCm(len); add(t);
+}
+
+/* --- ズーム --- */
+function onWheel(e){
+  e.preventDefault();
+  const r=canvas.getBoundingClientRect(); const mx=e.clientX-r.left, my=e.clientY-r.top;
+  const [wx,wy]=toModel(mx,my);
+  const f=e.deltaY<0?1.12:1/1.12;
+  state.view.scale=Math.max(0.05,Math.min(6,state.view.scale*f));
+  const [nx,ny]=toScreen(wx,wy);
+  state.view.tx+=mx-nx; state.view.ty+=my-ny;
+  render();
+}
+function zoomBy(f){
+  const cx=W/2,cy=H/2; const [wx,wy]=toModel(cx,cy);
+  state.view.scale=Math.max(0.05,Math.min(6,state.view.scale*f));
+  const [nx,ny]=toScreen(wx,wy); state.view.tx+=cx-nx; state.view.ty+=cy-ny; render();
+}
+function zoomFit(){
+  const b=contentBounds(); const pad=60;
+  const sw=(W-pad*2)/(b.w||1), sh=(H-pad*2)/(b.h||1);
+  state.view.scale=Math.max(0.05,Math.min(3,Math.min(sw,sh)));
+  state.view.tx=W/2-(b.x+b.w/2)*state.view.scale;
+  state.view.ty=H/2-(b.y+b.h/2)*state.view.scale;
+  render();
+}
+function contentBounds(){
+  let xs=[],ys=[];
+  state.room.poly.forEach(p=>{xs.push(p[0]);ys.push(p[1]);});
+  if(xs.length===0){ xs=[0,800]; ys=[0,600]; }
+  const minx=Math.min(...xs),maxx=Math.max(...xs),miny=Math.min(...ys),maxy=Math.max(...ys);
+  return {x:minx,y:miny,w:maxx-minx,h:maxy-miny};
+}
+function updateZoomLabel(){ $("#zoomLabel").textContent=Math.round(state.view.scale*100)+"%"; }
+
+/* --- キーボード --- */
+function onKey(e){
+  if(e.target.tagName==="INPUT") return;
+  if((e.key==="Delete"||e.key==="Backspace") && state.selection){ deleteSelection(); e.preventDefault(); }
+  if(e.key==="Escape"){ wallDraft=null; select(null); setTool("select"); }
+  if(e.key==="v") setTool("select");
+  if(e.key==="r" && state.selection?.kind==="object"){ const o=getObj(state.selection.id); o.rot=((o.rot||0)+90)%360; autosave(); render(); }
+  // 矢印で微調整
+  if(state.selection?.kind==="object" && e.key.startsWith("Arrow")){
+    const o=getObj(state.selection.id); const step=e.shiftKey?state.gridCm:1;
+    if(e.key==="ArrowLeft")o.x-=step; if(e.key==="ArrowRight")o.x+=step;
+    if(e.key==="ArrowUp")o.y-=step; if(e.key==="ArrowDown")o.y+=step;
+    autosave(); render(); e.preventDefault();
+  }
+}
+function deleteSelection(){
+  const s=state.selection; if(!s) return;
+  if(s.kind==="object") removeObj(s.id);
+  else if(s.kind==="wall") state.walls=state.walls.filter(w=>w.id!==s.id);
+  else if(s.kind==="door") state.doors=state.doors.filter(d=>d.id!==s.id);
+  select(null); autosave(); render();
+}
+function removeObj(id){ state.objects=state.objects.filter(o=>o.id!==id); if(state.selection?.id===id) select(null); }
+
+function select(sel){ state.selection=sel; render(); }
+
+/* ============================================================
+   インスペクタ（右パネル）
+   ============================================================ */
+function renderInspector(){
+  const box=$("#inspector"); box.innerHTML="";
+  const s=state.selection;
+  if(!s){
+    box.innerHTML=`<div class="insp-title">情報</div>
+      <div class="card">
+        <div class="empty-note"><span class="big">🏫</span>
+        要素を選択するとここで詳細を編集できます。<br>左のツールから机・壁・ドアなどを配置しましょう。</div>
+      </div>
+      ${summaryCard()}
+      ${helpCard()}`;
+    return;
+  }
+  if(s.kind==="object") box.appendChild(objectInspector(getObj(s.id)));
+  else if(s.kind==="wall") box.appendChild(wallInspector(getWall(s.id)));
+  else if(s.kind==="door") box.appendChild(doorInspector(getDoor(s.id)));
+  const del=document.createElement("button"); del.className="btn"; del.style.width="100%"; del.style.color="var(--danger)";
+  del.textContent="🗑 この要素を削除"; del.onclick=deleteSelection; box.appendChild(del);
+}
+
+function numField(label,val,unit,on){
+  const w=document.createElement("div"); w.className="field";
+  w.innerHTML=`<label>${label}</label>`;
+  const inp=document.createElement("input"); inp.type="number"; inp.value=Math.round(val*100)/100;
+  inp.onchange=()=>{ on(parseFloat(inp.value)||0); autosave(); render(); };
+  const wrap=document.createElement("div"); wrap.style.display="flex"; wrap.style.alignItems="center"; wrap.style.gap="4px";
+  wrap.appendChild(inp); if(unit){ const u=document.createElement("span"); u.style.fontSize="11px"; u.style.color="var(--muted)"; u.textContent=unit; wrap.appendChild(u); }
+  w.appendChild(wrap); return w;
+}
+function textField(label,val,on){
+  const w=document.createElement("div"); w.className="field full";
+  w.innerHTML=`<label>${label}</label>`;
+  const inp=document.createElement("input"); inp.type="text"; inp.value=val||"";
+  inp.oninput=()=>{ on(inp.value); autosave(); render(); };
+  w.appendChild(inp); return w;
+}
+
+function objectInspector(o){
+  const c=document.createElement("div"); c.className="card";
+  const title=document.createElement("div"); title.className="insp-title"; title.textContent="オブジェクト"; c.appendChild(title);
+  c.appendChild(textField("ラベル",o.label,v=>o.label=v));
+  c.appendChild(numField("幅",o.w,"cm",v=>o.w=Math.max(5,v)));
+  c.appendChild(numField("奥行",o.h,"cm",v=>o.h=Math.max(5,v)));
+  c.appendChild(numField("X",o.x,"cm",v=>o.x=v));
+  c.appendChild(numField("Y",o.y,"cm",v=>o.y=v));
+  c.appendChild(numField("回転",o.rot||0,"°",v=>o.rot=((v%360)+360)%360));
+  // 形状トグル
+  const sf=document.createElement("div"); sf.className="field";
+  sf.innerHTML="<label>形状</label>";
+  const seg=document.createElement("div"); seg.style.display="flex"; seg.style.gap="4px";
+  ["rect","circle"].forEach(sh=>{
+    const b=document.createElement("button"); b.className="btn"; b.style.padding="4px 10px";
+    b.textContent=sh==="rect"?"□ 矩形":"○ 円";
+    if(o.shape===sh){ b.style.background="#e7f0ff"; b.style.borderColor="#bcd6ff"; }
+    b.onclick=()=>{ o.shape=sh; autosave(); render(); };
+    seg.appendChild(b);
+  });
+  sf.appendChild(seg); c.appendChild(sf);
+  // 色
+  c.appendChild(colorField(o.color,col=>o.color=col));
+  // 複製
+  const rb=document.createElement("div"); rb.className="row-btns";
+  const dup=document.createElement("button"); dup.className="btn"; dup.textContent="⧉ 複製";
+  dup.onclick=()=>{ const n={...o,id:nextId(),x:o.x+state.gridCm,y:o.y+state.gridCm}; state.objects.push(n); select({kind:"object",id:n.id}); autosave(); render(); };
+  rb.appendChild(dup); c.appendChild(rb);
+  return c;
+}
+function colorField(cur,on){
+  const w=document.createElement("div"); w.className="field full";
+  w.innerHTML="<label>色</label>";
+  const box=document.createElement("div"); box.className="swatches";
+  ["#dbe9ff","#e6e2f7","#ffe8cc","#dff5e6","#ffe0e0","#e9edf2","#2f4f43","#fef3c7","#fbcfe8","#c7f0ff"].forEach(col=>{
+    const sw=document.createElement("div"); sw.className="sw"+(col===cur?" active":""); sw.style.background=col;
+    sw.onclick=()=>{ on(col); autosave(); render(); };
+    box.appendChild(sw);
+  });
+  w.appendChild(box); return w;
+}
+
+function wallInspector(w){
+  const c=document.createElement("div"); c.className="card";
+  const title=document.createElement("div"); title.className="insp-title"; title.textContent="内壁"; c.appendChild(title);
+  const len=Math.hypot(w.x2-w.x1,w.y2-w.y1);
+  const ang=Math.atan2(w.y2-w.y1,w.x2-w.x1)*180/Math.PI;
+  // 長さを数値指定 → 角度維持で端点2を移動
+  c.appendChild(numField("長さ",len,"cm",v=>{
+    const a=Math.atan2(w.y2-w.y1,w.x2-w.x1);
+    w.x2=w.x1+Math.cos(a)*v; w.y2=w.y1+Math.sin(a)*v;
+  }));
+  c.appendChild(numField("角度",ang,"°",v=>{
+    const L=Math.hypot(w.x2-w.x1,w.y2-w.y1); const a=v*Math.PI/180;
+    w.x2=w.x1+Math.cos(a)*L; w.y2=w.y1+Math.sin(a)*L;
+  }));
+  c.appendChild(numField("太さ",w.thick||10,"cm",v=>w.thick=Math.max(1,v)));
+  c.appendChild(numField("始点X",w.x1,"cm",v=>w.x1=v));
+  c.appendChild(numField("始点Y",w.y1,"cm",v=>w.y1=v));
+  c.appendChild(numField("終点X",w.x2,"cm",v=>w.x2=v));
+  c.appendChild(numField("終点Y",w.y2,"cm",v=>w.y2=v));
+  return c;
+}
+
+function doorInspector(d){
+  const c=document.createElement("div"); c.className="card";
+  const title=document.createElement("div"); title.className="insp-title"; title.textContent="ドア"; c.appendChild(title);
+  c.appendChild(numField("幅",d.len,"cm",v=>d.len=Math.max(20,v)));
+  c.appendChild(numField("向き",d.rot||0,"°",v=>d.rot=v));
+  c.appendChild(numField("X",d.x,"cm",v=>d.x=v));
+  c.appendChild(numField("Y",d.y,"cm",v=>d.y=v));
+  const sf=document.createElement("div"); sf.className="row-btns";
+  const flip=document.createElement("button"); flip.className="btn"; flip.textContent="↔ 開き反転";
+  flip.onclick=()=>{ d.swing=(d.swing||1)*-1; autosave(); render(); };
+  const flip2=document.createElement("button"); flip2.className="btn"; flip2.textContent="⤾ 蝶番反転";
+  flip2.onclick=()=>{ d.rot=((d.rot||0)+180)%360; autosave(); render(); };
+  sf.appendChild(flip); sf.appendChild(flip2); c.appendChild(sf);
+  return c;
+}
+
+function summaryCard(){
+  const b=contentBounds();
+  const area=polyArea(state.room.poly)/10000; // m^2
+  return `<div class="insp-title">教室の概要</div>
+  <div class="card">
+    <div class="field"><label>外形</label><span>${fmtCm(b.w)} × ${fmtCm(b.h)}</span></div>
+    <div class="field"><label>面積(概算)</label><span>${area.toFixed(2)} m²</span></div>
+    <div class="field"><label>頂点数</label><span>${state.room.poly.length}</span></div>
+    <div class="field"><label>机</label><span>${state.objects.filter(o=>o.type==='desk').length} 個</span></div>
+    <div class="field"><label>オブジェクト</label><span>${state.objects.length} 個</span></div>
+    <div class="field"><label>内壁 / ドア</label><span>${state.walls.length} / ${state.doors.length}</span></div>
+  </div>`;
+}
+function polyArea(poly){ let a=0; for(let i=0;i<poly.length;i++){ const p=poly[i],q=poly[(i+1)%poly.length]; a+=p[0]*q[1]-q[0]*p[1]; } return Math.abs(a/2); }
+
+function helpCard(){
+  return `<div class="insp-title">使い方</div>
+  <div class="card legend">
+    ・上部で<b>部屋サイズ</b>を入力→<b>適用</b>で矩形の教室に。<br>
+    ・<b>頂点</b>ツールで角をドラッグ／辺クリックで頂点追加→<b>歪な形</b>も自在。<br>
+    ・<b>壁</b>は2点クリック。長さは右パネルで数値指定可。<br>
+    ・<b>ドア</b>は辺の近くをクリックで設置、開き方向を調整。<br>
+    ・机などは置いてからサイズ・回転・色を編集。<kbd>R</kbd>で90°回転、<kbd>矢印</kbd>で微調整。<br>
+    ・<kbd>Alt</kbd>+ドラッグ／ホイールで<b>パン・ズーム</b>。<kbd>Del</kbd>で削除。<br>
+    ・作業は自動保存。JSON/PNGで書き出せます。
+  </div>`;
+}
+
+/* ============================================================
+   ヘッダー操作 / 保存・読込・書き出し
+   ============================================================ */
+function bindHeader(){
+  $("#applyRoom").onclick=()=>{
+    const w=Math.max(100,+$("#roomW").value||800), h=Math.max(100,+$("#roomH").value||600);
+    if(state.objects.length||state.walls.length||state.doors.length){
+      if(!confirm("部屋を矩形にリセットします。配置した家具・壁・ドアは残ります。よろしいですか？")) return;
+    }
+    state.room.poly=rect(0,0,w,h); select(null); autosave(); zoomFit();
+  };
+  $("#roomW").value=Math.round(contentBounds().w);
+  $("#roomH").value=Math.round(contentBounds().h);
+  $("#gridSize").onchange=e=>{ state.gridCm=Math.max(1,+e.target.value||25); render(); autosave(); };
+  $("#snap").onchange=e=>{ state.snap=e.target.checked; };
+  $("#zoomIn").onclick=()=>zoomBy(1.2);
+  $("#zoomOut").onclick=()=>zoomBy(1/1.2);
+  $("#zoomFit").onclick=zoomFit;
+  $("#saveBtn").onclick=()=>{ autosave(); showTip("ブラウザに保存しました"); };
+  $("#exportBtn").onclick=exportJSON;
+  $("#importBtn").onclick=()=>$("#fileInput").click();
+  $("#fileInput").onchange=importJSON;
+  $("#pngBtn").onclick=exportPNG;
+}
+
+function serialize(){
+  return JSON.stringify({v:1,room:state.room,objects:state.objects,walls:state.walls,doors:state.doors,gridCm:state.gridCm});
+}
+function deserialize(str){
+  const d=JSON.parse(str);
+  state.room=d.room||{poly:rect(0,0,800,600)};
+  state.objects=d.objects||[]; state.walls=d.walls||[]; state.doors=d.doors||[];
+  state.gridCm=d.gridCm||25; $("#gridSize").value=state.gridCm;
+  // uid を既存IDより大きく
+  const nums=[...state.objects,...state.walls,...state.doors].map(x=>+(x.id||"e0").slice(1)).filter(n=>!isNaN(n));
+  uid=(nums.length?Math.max(...nums):0)+1;
+  select(null);
+}
+function autosave(){ try{ localStorage.setItem("classroom-layout", serialize()); }catch(e){} }
+function loadAutosave(){ try{ const s=localStorage.getItem("classroom-layout"); if(s){ deserialize(s); $("#roomW").value=Math.round(contentBounds().w); $("#roomH").value=Math.round(contentBounds().h);} }catch(e){} }
+
+function exportJSON(){
+  const blob=new Blob([serialize()],{type:"application/json"});
+  downloadBlob(blob,"classroom-layout.json"); showTip("JSONを書き出しました");
+}
+function importJSON(e){
+  const f=e.target.files[0]; if(!f) return;
+  const r=new FileReader();
+  r.onload=()=>{ try{ deserialize(r.result); autosave(); zoomFit(); showTip("読み込みました"); }catch(err){ alert("読み込みに失敗しました: "+err.message); } };
+  r.readAsText(f); e.target.value="";
+}
+function downloadBlob(blob,name){
+  const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=name; a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+function exportPNG(){
+  // 現在のSVGを画像化（コンテンツ全体が収まる一時ビューで描画）
+  const sel=state.selection, tool=state.tool; state.selection=null;
+  const savedView={...state.view}; const b=contentBounds(); const pad=60; const scale=2;
+  const outW=(b.w+pad*2), outH=(b.h+pad*2);
+  // 一時的に等倍で描画するSVG文字列を構築
+  const clone=canvas.cloneNode(false);
+  // 直接シリアライズは複雑なので、簡易に foreignObject 無しでラスタライズ
+  state.selection=null; render();
+  const svgData=new XMLSerializer().serializeToString(canvas);
+  const svg64=btoa(unescape(encodeURIComponent(svgData)));
+  const img=new Image();
+  img.onload=()=>{
+    const cv=document.createElement("canvas"); cv.width=W*scale; cv.height=H*scale;
+    const ctx=cv.getContext("2d"); ctx.fillStyle="#ffffff"; ctx.fillRect(0,0,cv.width,cv.height);
+    ctx.scale(scale,scale); ctx.drawImage(img,0,0);
+    cv.toBlob(bl=>{ downloadBlob(bl,"classroom-layout.png"); showTip("PNGを書き出しました"); });
+    state.selection=sel; render();
+  };
+  img.onerror=()=>{ alert("PNG書き出しに失敗しました"); state.selection=sel; render(); };
+  img.src="data:image/svg+xml;base64,"+svg64;
+}
+
+/* ============================================================
+   アイコン (インラインSVG / 絵文字)
+   ============================================================ */
+function emoji(ch){ return `<span style="font-size:18px;line-height:1">${ch}</span>`; }
+function cursorIcon(){ return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 3l14 7-6 2-2 6-6-15z"/></svg>`; }
+function vertexIcon(){ return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6l8-3 8 5-3 11-9 2-4-15z" stroke-linejoin="round"/><circle cx="4" cy="6" r="2" fill="currentColor"/><circle cx="20" cy="8" r="2" fill="currentColor"/></svg>`; }
+function wallIcon(){ return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 18h18" stroke-linecap="round"/></svg>`; }
+function doorIcon(){ return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 21V4h9v17M15 8a7 7 0 0 1 3 6v3H6" stroke-linejoin="round"/></svg>`; }
+function eraseIcon(){ return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 20H4l9-9 5 5-4 4M12 8l4-4 4 4-8 8" stroke-linejoin="round"/></svg>`; }
+function shapeIcon(kind){ return kind==="circle"
+  ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/></svg>`
+  : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="6" width="16" height="12" rx="1"/></svg>`; }
+</script>
+</body>
+</html>
